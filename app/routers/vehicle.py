@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, select
+from sqlalchemy.exc import IntegrityError
 
 from app.core.database import get_session
 from app.models.vehicle import Vehicle, VehicleCreate, VehiclePublic, VehicleUpdate
@@ -11,7 +12,14 @@ router = APIRouter(prefix="/vehicles", tags=["vehicles"])
 def create_vehicle(payload: VehicleCreate, session: Session = Depends(get_session)):
     vehicle = Vehicle.model_validate(payload)
     session.add(vehicle)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Vehicle with license plate '{payload.license_plate}' already exists",
+        )
     session.refresh(vehicle)
     return vehicle
 
@@ -41,7 +49,14 @@ def update_vehicle(
     update_data = payload.model_dump(exclude_unset=True)
     vehicle.sqlmodel_update(update_data)
     session.add(vehicle)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Vehicle with license plate '{payload.license_plate}' already exists",
+        )
     session.refresh(vehicle)
     return vehicle
 
